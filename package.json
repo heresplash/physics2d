@@ -1,0 +1,18 @@
+{
+	"name": "heresplash-physics2d",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"description": "Physics 2D, a HereSplash editor plugin: rigid bodies for symbols, played with Rapier, exported as physics.json",
+	"scripts": {
+		"typecheck": "tsc -p tsconfig.json",
+		"zip": "node scripts/zip.mjs",
+		"check": "pnpm typecheck && pnpm zip"
+	},
+	"devDependencies": {
+		"@dimforge/rapier2d-compat": "0.21.0",
+		"fflate": "^0.8.3",
+		"typescript": "^7.0.2"
+	}
+}

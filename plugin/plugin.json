@@ -1,0 +1,33 @@
+{
+	"$schema": "../../hm05/packages/plugin-kit/plugin.schema.json",
+	"id": "physics2d",
+	"name": "Physics 2D",
+	"version": "1.0.0",
+	"description": "Rigid bodies for symbols: body type, material and collider markers. Runs on Rapier in the player; exports physics.json for game engines.",
+	"fields": [
+		{ "key": "gravity", "type": "number", "default": 9.8, "label": "Gravity", "hint": "m/s², + = down", "on": ["document"] },
+		{ "key": "pixelsPerMeter", "type": "number", "default": 100, "min": 1, "label": "Pixels per metre", "on": ["document"] },
+		{ "key": "debugDraw", "type": "boolean", "default": false, "label": "Draw colliders", "hint": "The player outlines every collider", "on": ["document"] },
+
+		{ "key": "body", "type": "string", "options": ["dynamic", "static", "kinematic"], "default": "dynamic", "label": "Body" },
+		{ "key": "density", "type": "number", "default": 1, "min": 0, "label": "Density" },
+		{ "key": "friction", "type": "number", "default": 0.5, "min": 0, "label": "Friction" },
+		{ "key": "restitution", "type": "number", "default": 0.1, "min": 0, "max": 1, "label": "Bounce" },
+		{ "key": "linearDamping", "type": "number", "default": 0, "min": 0, "label": "Linear damping" },
+		{ "key": "angularDamping", "type": "number", "default": 0, "min": 0, "label": "Angular damping" },
+		{ "key": "fixedRotation", "type": "boolean", "default": false, "label": "Fixed rotation" },
+		{ "key": "bullet", "type": "boolean", "default": false, "label": "Bullet", "hint": "Continuous collision detection for fast bodies" },
+		{ "key": "tag", "type": "string", "default": "", "label": "Tag", "hint": "A name your game looks for, e.g. projectile / target" },
+
+		{ "key": "shape", "type": "string", "options": ["box", "circle", "markers"], "default": "box", "label": "Collider", "hint": "box / circle fit the symbol's art; markers = the Collider markers drawn inside the symbol", "on": ["symbol"] }
+	],
+	"markerTypes": [
+		{ "name": "ColliderBox", "shape": "rect", "color": "22c55e", "alpha": 0.35 },
+		{ "name": "ColliderCircle", "shape": "circle", "color": "06b6d4", "alpha": 0.35 },
+		{ "name": "ColliderPolygon", "shape": "polygon", "color": "a855f7", "alpha": 0.35 }
+	],
+	"exporters": ["export/physics-json.js"],
+	"scripts": ["scripts/PhysicsWorld.ts"],
+	"entry": "scripts/PhysicsWorld.ts",
+	"packages": { "@dimforge/rapier2d-compat": "0.21.0" }
+}

@@ -7,8 +7,8 @@ scripts.
 
 | File | What it shows |
 | --- | --- |
-| `plugin/plugin.json` | document fields (gravity, scale), symbol + instance fields (body, density, friction, tag …), a symbol-only field (`shape`), three collider marker types, an export script, an entry script and an npm package |
-| `plugin/scripts/PhysicsWorld.ts` | the entry script: a Rapier world, one rigid body per instance that uses the plugin, colliders from the art's box or from the collider markers, `physicsReady` / `collide` events for the game |
+| `plugin/plugin.json` | document fields (gravity, scale), symbol + instance fields (body, density, friction, break force, tag …), a symbol-only field (`shape`), three collider marker types, an export script, an entry script and an npm package |
+| `plugin/scripts/PhysicsWorld.ts` | the entry script: a Rapier world per scene, one rigid body per instance that uses the plugin, colliders from the art's box or from the collider markers, bodies that break, `physicsReady` / `collide` / `break` events for the game |
 | `plugin/export/physics-json.js` | an export script that resolves everything into `physics.json` (bodies with colliders in plain numbers) for engines that know nothing about symbols or markers |
 
 ## Install
@@ -21,7 +21,8 @@ open document, give a few symbols a body and press Ctrl+Enter.
 
 - **Properties › Physics 2D** on a symbol and on each instance: Body
   (dynamic / static / kinematic), Density, Friction, Bounce, damping,
-  Fixed rotation, Bullet and a free **Tag** your game looks for. An
+  Fixed rotation, Bullet, **Break force** (newtons: a hit this hard
+  breaks the body; 0 = never) and a free **Tag** your game looks for. An
   instance shows its symbol's values dimmed until you override one.
 - On a symbol only: **Collider** = `box` or `circle` (fitted to the
   symbol's art) or `markers` (the collider markers drawn inside the
@@ -38,7 +39,10 @@ open document, give a few symbols a body and press Ctrl+Enter.
 ## In the web player
 
 `PhysicsWorld` gives every instance on the main timeline that uses the
-plugin a body and moves the clip with it. A game script bound to the same
+plugin a body and moves the clip with it. Each scene gets a fresh world
+when it starts playing (a scene per level works). A body hit harder than
+its Break force leaves the world and hides; nothing breaks in the first
+second, while stacked bodies settle. A game script bound to the same
 scene talks to it through events:
 
 ```ts
@@ -50,11 +54,14 @@ this.clip.on("physicsReady", (e) => {
 this.clip.on("collide", (e) => {
 	const { a, b, force } = e.value;             // two clips, newtons
 });
+this.clip.on("break", (e) => {
+	const { clip, force } = e.value;             // already hidden, out of the world
+});
 ```
 
 `world.add(clip)` / `remove(clip)`, `setBodyType`, `teleport`,
-`speedOf`, `isSleeping`, `bodyOf(clip)` (the Rapier body) and `world.world`
-(the Rapier world) are there for anything else.
+`speedOf`, `isSleeping`, `pixelsPerMeter`, `bodyOf(clip)` (the Rapier
+body) and `world.world` (the Rapier world) are there for anything else.
 
 ## In a game engine: physics.json
 
@@ -84,6 +91,12 @@ already applied): `circle` = `x`, `y`, `r`; `polygon` = convex corners
 name it has in the "Data and media" export, so an engine draws the
 animation with its HereSplash player and pins each named object to its
 body.
+
+`breakForce` is in each body as well; what breaking means is up to the
+engine.
+
+A whole game on this plugin, three levels with wood, glass and stone, is
+the editor's demo `game-pebble-fort`.
 
 The slingshot game built on this data exists three times, from the same
 export: for the web player (the editor's demo `plugin-physics-slingshot`),

@@ -16,6 +16,7 @@ import { Graphics } from "pixi.js";
  *
  *   this.clip.on("physicsReady", (e) => { const world = e.value as PhysicsWorld; … });
  *   this.clip.on("collide", (e) => { const { a, b, force } = e.value; … });
+ *   this.clip.on("break", (e) => { const { clip, force } = e.value; … });
  *
  * Lengths and speeds in this API are pixels and pixels per second;
  * angles are radians, as pixi's `rotation`.
@@ -37,6 +38,7 @@ interface BodyData {
 	angularDamping: number;
 	fixedRotation: boolean;
 	bullet: boolean;
+	breakForce: number;
 	tag: string;
 	shape: "box" | "circle" | "markers";
 }
@@ -48,6 +50,15 @@ export interface Collision {
 	force: number;
 }
 
+/** a body hit harder than its Break force: already out of the world and hidden */
+export interface Break {
+	clip: SymbolInstance;
+	force: number;
+}
+
+/** stacked bodies settle onto each other first: nothing breaks before this */
+const SETTLE_MS = 1000;
+
 export default class PhysicsWorld extends Behaviour {
 	world: RAPIER.World | null = null;
 	/** stops stepping (the clips stay where they are) */
@@ -57,13 +68,30 @@ export default class PhysicsWorld extends Behaviour {
 	private bodies = new Map<SymbolInstance, RAPIER.RigidBody>();
 	private clips = new Map<number, SymbolInstance>();
 	private debug: Graphics | null = null;
+	private age = 0;
+	private breaking = new Map<SymbolInstance, number>();
+
+	private rapier: Promise<void> | null = null;
+	private shown = false;
 
 	onCreate(): void {
-		void RAPIER.init().then(() => this.start());
+		this.rapier = RAPIER.init();
+	}
+
+	/** each time its scene is entered: a fresh world from the clips the scene shows now */
+	onAddToStage(): void {
+		this.shown = true;
+		void this.rapier?.then(() => this.start());
+	}
+
+	onRemoveFromStage(): void {
+		this.shown = false;
+		this.stop();
 	}
 
 	private start(): void {
-		if (this.clip.destroyed) return;
+		if (this.clip.destroyed || !this.shown) return;
+		this.stop();
 		const data = (this.clip.asset.file.plugins?.[PLUGIN] ?? {}) as Partial<WorldData>;
 		this.scale = data.pixelsPerMeter ?? 100;
 		this.world = new RAPIER.World({ x: 0, y: data.gravity ?? 9.8 });
@@ -82,6 +110,10 @@ export default class PhysicsWorld extends Behaviour {
 	/** every clip with a body whose tag is `tag` */
 	tagged(tag: string): SymbolInstance[] {
 		return [...this.bodies.keys()].filter((clip) => this.tagOf(clip) === tag);
+	}
+
+	get pixelsPerMeter(): number {
+		return this.scale;
 	}
 
 	bodyOf(clip: SymbolInstance): RAPIER.RigidBody | null {
@@ -152,20 +184,32 @@ export default class PhysicsWorld extends Behaviour {
 		if (!this.world || !this.events || this.paused) return;
 		// a long frame (a tab coming back) must not shoot bodies through walls
 		this.world.timestep = Math.min(dt, 50) / 1000;
+		this.age += dt;
 		this.world.step(this.events);
 		for (const [clip, body] of this.bodies) this.follow(clip, body);
 		this.events.drainContactForceEvents((e) => this.collided(e.collider1(), e.collider2(), e.totalForceMagnitude()));
 		this.events.drainCollisionEvents((h1, h2, started) => {
 			if (started) this.collided(h1, h2, 0);
 		});
+		this.breakAll();
 		if (this.debug) this.drawDebug(this.debug);
 	}
 
 	onDestroy(): void {
+		this.stop();
+	}
+
+	private stop(): void {
 		this.debug?.destroy();
+		this.debug = null;
 		this.world?.free();
 		this.events?.free();
 		this.world = null;
+		this.events = null;
+		this.bodies.clear();
+		this.clips.clear();
+		this.breaking.clear();
+		this.age = 0;
 	}
 
 	private follow(clip: SymbolInstance, body: RAPIER.RigidBody): void {
@@ -182,7 +226,24 @@ export default class PhysicsWorld extends Behaviour {
 		};
 		const a = clipOf(collider1);
 		const b = clipOf(collider2);
-		if (a && b) this.clip.emitEvent("collide", { a, b, force } satisfies Collision);
+		if (!a || !b) return;
+		this.clip.emitEvent("collide", { a, b, force } satisfies Collision);
+		if (this.age < SETTLE_MS) return;
+		for (const clip of [a, b]) {
+			const limit = clip.pluginData<BodyData>(PLUGIN)?.breakForce ?? 0;
+			if (limit > 0 && force >= limit) this.breaking.set(clip, Math.max(force, this.breaking.get(clip) ?? 0));
+		}
+	}
+
+	/** after the step's events: a body may not leave the world while they are read */
+	private breakAll(): void {
+		for (const [clip, force] of this.breaking) {
+			if (!this.bodies.has(clip)) continue;
+			this.remove(clip);
+			clip.visible = false;
+			this.clip.emitEvent("break", { clip, force } satisfies Break);
+		}
+		this.breaking.clear();
 	}
 
 	/** the clip's colliders in its body's space (metres; the clip's scale applied) */
